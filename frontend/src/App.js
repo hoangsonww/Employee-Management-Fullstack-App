@@ -1,57 +1,52 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Container, CssBaseline, ThemeProvider } from '@mui/material';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import theme from './theme';
-import Dashboard from './components/Dashboard';
-import EmployeeList from './components/EmployeeList';
-import EmployeeForm from './components/EmployeeForm';
-import DepartmentList from './components/DepartmentList';
-import DepartmentForm from './components/DepartmentForm';
+import HrDashboard from './components/hr/HrDashboard';
+import EmployeesPage from './components/hr/EmployeesPage';
+import SitesPage from './components/hr/SitesPage';
+import ShiftsPage from './components/hr/ShiftsPage';
+import TransportPage from './components/hr/TransportPage';
+import RosterPage from './components/hr/RosterPage';
+import RosterExportPage from './components/hr/RosterExportPage';
 import Navbar from './components/Navbar';
-import LandingPage from './components/LandingPage';
 import Profile from './components/Profile';
-import Passkeys from './components/Passkeys';
-import Footer from './components/Footer';
 import Login from './components/Login';
 import Register from './components/Register';
 import ResetPassword from './components/ResetPassword';
 import VerifyUsername from './components/VerifyUsername';
 import NotFoundPage from './components/NotFoundPage';
 import ProtectedRoute from './components/ProtectedRoute';
-import QuickActions from './components/QuickActions';
-import { warmUpBackend } from './utils/warmup';
 
 const AppContent = () => {
   const location = useLocation();
-  const isLanding = location.pathname === '/';
+  const isAuthPage = ['/login', '/register', '/verify-username', '/reset-password'].includes(location.pathname);
 
-  // Always start a freshly navigated page at the top instead of inheriting
-  // the previous page's scroll position (the browser's default behavior).
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [location.pathname]);
 
   return (
     <>
-      {!isLanding && <Navbar />}
+      {!isAuthPage && <Navbar />}
       <Container
-        maxWidth={isLanding ? false : 'lg'}
-        disableGutters={isLanding}
+        maxWidth={isAuthPage ? false : 'xl'}
+        disableGutters={isAuthPage}
         sx={{
-          mt: isLanding ? 0 : { xs: 2, md: 4 },
-          mb: isLanding ? 0 : { xs: 3, md: 4 },
-          px: isLanding ? 0 : { xs: 2, sm: 3 },
+          mt: isAuthPage ? 0 : { xs: 2, md: 4 },
+          mb: isAuthPage ? 0 : { xs: 3, md: 4 },
+          px: isAuthPage ? 0 : { xs: 2, sm: 3 },
         }}
       >
         <Routes>
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<Navigate to="/login" replace />} />
           <Route
             path="/dashboard"
             element={
               <ProtectedRoute>
-                <Dashboard />
+                <HrDashboard />
               </ProtectedRoute>
             }
           />
@@ -59,47 +54,47 @@ const AppContent = () => {
             path="/employees"
             element={
               <ProtectedRoute>
-                <EmployeeList />
+                <EmployeesPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/add-employee"
+            path="/sites"
             element={
               <ProtectedRoute>
-                <EmployeeForm />
+                <SitesPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/edit-employee/:id"
+            path="/shifts"
             element={
               <ProtectedRoute>
-                <EmployeeForm />
+                <ShiftsPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/departments"
+            path="/transport"
             element={
               <ProtectedRoute>
-                <DepartmentList />
+                <TransportPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/add-department"
+            path="/roster"
             element={
               <ProtectedRoute>
-                <DepartmentForm />
+                <RosterPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/edit-department/:id"
+            path="/roster-export"
             element={
               <ProtectedRoute>
-                <DepartmentForm />
+                <RosterExportPage />
               </ProtectedRoute>
             }
           />
@@ -113,32 +108,16 @@ const AppContent = () => {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/passkeys"
-            element={
-              <ProtectedRoute>
-                <Passkeys />
-              </ProtectedRoute>
-            }
-          />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Container>
-      <QuickActions />
-      <Footer />
     </>
   );
 };
 
 const App = () => {
-  // Wake the (free-tier) backend as soon as the app loads so its cold start happens while the user
-  // is still on the landing page, not when they make their first real request.
-  useEffect(() => {
-    warmUpBackend();
-  }, []);
-
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
