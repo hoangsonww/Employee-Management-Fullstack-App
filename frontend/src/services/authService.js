@@ -46,13 +46,13 @@ const scheduleExpiry = token => {
   clearExpiryTimer();
   if (!token) return;
   const expiryMs = getExpiryMs(token);
+  // Laravel Sanctum plain tokens are not JWTs; keep session until explicit logout.
   if (!expiryMs) return;
   const delay = expiryMs - Date.now();
   if (delay <= 0) {
     clearSession();
     return;
   }
-  // setTimeout in browsers caps at ~24.8 days; JWT lifetime here is 7 days, safe.
   expiryTimer = setTimeout(() => {
     clearSession();
   }, delay);

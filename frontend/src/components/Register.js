@@ -24,7 +24,7 @@ import { extractFetchError } from '../utils/apiError';
 import { notifySuccess, notifyError, notifyWarning } from '../utils/toast';
 import PasskeyPromptDialog from './PasskeyPromptDialog';
 
-const API_BASE = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
+const API_BASE = (process.env.REACT_APP_API_BASE_URL || '/api').replace(/\/$/, '');
 
 const Register = () => {
   const [username, setUsername] = useState('');

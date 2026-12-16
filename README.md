@@ -1,153 +1,72 @@
-# Factory Work App
+# HR Workforce Application
 
-Factory Work App is a React + Spring Boot system for factory employee self-service, supervisors, HR, payroll, safety, factory managers, and admin users.
+Laravel monolith under **`app/`**, served by **nginx + php-fpm** on port **80**, with **MySQL 8** and **Redis** — the same runtime pattern as [I3E](https://github.com/Bowler-Plastics/I3E), using **`hr_*` Docker container names**.
 
-The app now starts on the login page. The old landing page, demo employee/department screens, test snapshots, MongoDB dependency, and deployment demo documents were removed.
+The legacy React + Postgres stack (`frontend/`, `api/` in older branches) is **not** started by the root `docker-compose.yml` anymore.
 
-## Main Modules
+## Quick start (Docker)
 
-- Worker dashboard: shift details, machine assignment, transport request, payslip view, incident upload, profile photo, contact details, emergency contact, and chatbot.
-- Supervisor dashboard: mark attendance, mark absent, complete PPE and shift checks, record incidents, and assign workers to machines.
-- HR dashboard: approve/suspend users, manage site view, send notifications, track birthdays, manage transport pickup/drop-off, and export weekly transport CSV.
-- Payroll dashboard: pay-short cases, payslip access, weekly hours, and overtime view.
-- Safety dashboard: incident queue, photo evidence, severity trends, anonymous reports, and machine-linked reports.
-- Factory manager dashboard: absenteeism trends by site, total hours worked by site, operational machine status, and production risk overview.
-- Admin/IT dashboard: account status rules, offline sync queue, site structure, and machine register.
-
-## MySQL Persistence
-
-The dashboard now syncs factory operations data through Spring Boot APIs into MySQL tables:
-
-- `factory_shifts`
-- `factory_machines`
-- `factory_transport_requests`
-- `factory_incidents`
-- `factory_shift_checks`
-- `factory_notifications`
-- `factory_attendance`
-
-Main API endpoints:
-
-- `GET /api/factory/state`
-- `PUT /api/factory/state`
-- `GET /api/factory/shifts`
-- `GET /api/factory/machines`
-- `GET /api/factory/transport-requests`
-- `GET /api/factory/incidents`
-- `GET /api/factory/shift-checks`
-- `GET /api/factory/notifications`
-- `GET /api/factory/attendance`
-
-These endpoints require a logged-in user token.
-
-## Default Login
-
-The backend creates or updates this local admin account on startup:
-
-```text
-Username: admin
-Password: admin123
-```
-
-New users can register, but they start as `PENDING_APPROVAL`. The admin account is `APPROVED`.
-
-## Tech Stack
-
-- Frontend: React, Material UI, Chart.js
-- Backend: Spring Boot, Java 11, JWT, WebAuthn/passkeys
-- Database: MySQL
-- Removed: MongoDB
-
-## Run With Docker Compose
-
-From the project root:
+From the repository root:
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-Open:
+First boot runs migrations and seed data inside **`hr_app`**.
 
-```text
-http://localhost:3000
-```
+| Service | URL / access |
+| -------- | ------------- |
+| Web UI | http://localhost (login → dashboard) |
+| JSON API | http://localhost/api/… |
+| Health | http://localhost/up |
+| MySQL | `localhost:3306`, database `hr_dev`, user `hr_user` / `hr_password` |
 
-On a Raspberry Pi or another device on the network, use the Pi IP:
+### Default login
 
-```text
-http://<pi-ip>:3000
-```
+- **Username:** `admin`
+- **Password:** `admin123`
 
-If workers will open the app from phones or other computers, build the frontend with the backend URL set to the Pi IP:
+Optional supervisor account: `supervisor` / `supervisor123` (scoped to Site C).
+
+### Shell into the app container (I3E-style)
 
 ```bash
-REACT_APP_API_BASE_URL=http://<pi-ip>:8080 docker compose up --build
+docker exec -it hr_app bash
 ```
 
-On Windows PowerShell:
+## Compose services
 
-```powershell
-$env:REACT_APP_API_BASE_URL="http://<pi-ip>:8080"
-docker compose up --build
-```
+| Service | Container name | Role |
+| -------- | ---------------- | ---- |
+| `mysql` | `hr_mysql` | MySQL 8 |
+| `redis` | `hr_redis` | Cache, sessions, queues |
+| `app` | `hr_app` | PHP 8.3-FPM, migrations on start |
+| `nginx` | `hr_nginx` | HTTP :80 → `public/` |
+| `scheduler` | `hr_scheduler` | `php artisan schedule:run` every minute |
 
-## Run Manually
+All services share the default Compose bridge network. The app reaches MySQL at hostname **`mysql`** and Redis at **`redis`**.
 
-Backend:
+## WorkSuite / full I3E UI
+
+Licensed WorkSuite is not vendored in this repo. See [docs/worksuite-integration.md](docs/worksuite-integration.md) to overlay WorkSuite from your I3E install while keeping HR data and Docker naming.
+
+## API overview
+
+- `POST /api/login`, `POST /api/register`, `POST /api/logout`, `GET /api/me`
+- `GET /api/dashboard`, `/api/sites`, `/api/employees`, `/api/shift-types`, `/api/crews`, `/api/rotation-patterns`
+- `GET /api/roster?from=&to=`, `GET /api/transport?date=`
+- `GET /api/exports/roster?from=&to=&format=pdf|xlsx`
+
+Timezone: **Africa/Johannesburg**. Roster exports are capped at **92 days**.
+
+## Legacy Spring Boot
+
+The factory demo under `backend/` is not part of Compose.
+
+## Stop
 
 ```bash
-cd backend
-mvn spring-boot:run
+docker compose down
 ```
 
-If Maven is not installed but Java is available:
-
-```bash
-cd backend
-./mvnw spring-boot:run
-```
-
-Frontend:
-
-```bash
-cd frontend
-npm install
-npm start
-```
-
-Local URLs:
-
-```text
-Frontend: http://localhost:3000
-Backend health: http://localhost:8080/api/health
-```
-
-## MySQL Settings
-
-The app reads database settings from environment variables or `backend/config.properties`.
-
-Example:
-
-```properties
-MYSQL_HOST=localhost
-MYSQL_PORT=3306
-MYSQL_DB=employee_management
-MYSQL_USER=root
-MYSQL_PASSWORD=password
-MYSQL_SSL_MODE=DISABLED
-JWT_SECRET=change-this-secret
-WEBAUTHN_RP_NAME=Factory Work App
-WEBAUTHN_RP_ID=localhost
-WEBAUTHN_ORIGINS=http://localhost:3000
-```
-
-## Current Project Status
-
-The factory modules now use a MySQL-backed API for transport, shifts, machines, incidents, notifications, shift checks, and attendance. The frontend still keeps offline local storage so supervisors can capture data without network and sync when the connection returns.
-
-On the Raspberry Pi, verify the backend with:
-
-```bash
-cd backend
-./mvnw -DskipTests package
-```
+Remove MySQL data: `docker compose down -v`.

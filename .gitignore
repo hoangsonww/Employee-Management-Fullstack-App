@@ -36,6 +36,12 @@ Thumbs.db
 *.env
 config.properties
 
+# Laravel
+app/vendor/
+app/storage/*.key
+app/bootstrap/cache/*
+!app/bootstrap/cache/.gitignore
+
 # Logs
 npm-debug.log*
 yarn-debug.log*

@@ -18,73 +18,42 @@ import {
 } from '@mui/material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
-import FingerprintIcon from '@mui/icons-material/Fingerprint';
 import { setSession } from '../services/authService';
-import { loginWithPasskey, getApiErrorMessage } from '../services/passkeyService';
-import { isWebAuthnSupported, describeWebAuthnError } from '../utils/webauthn';
-import { extractFetchError } from '../utils/apiError';
+import hrApi from '../services/hrApi';
 import { notifySuccess, notifyError } from '../utils/toast';
 import LoadingOverlay from './LoadingOverlay';
-
-const API_BASE = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080';
 
 const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const redirectPath = location.state?.from;
   const destinationLabel = redirectPath ? 'Continue' : 'Go to dashboard';
-  const passkeySupported = isWebAuthnSupported();
 
   const handleSubmit = async e => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE}/authenticate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setLoading(false);
-        setSession(data.token, username, data.role, data.status);
-        notifySuccess(`Welcome back, ${username}! You're signed in.`);
-        setSuccessOpen(true);
-      } else {
-        setLoading(false);
-        const message = await extractFetchError(response, 'Invalid username or password. Please try again.');
-        notifyError(message);
-      }
-    } catch (err) {
+      const data = await hrApi.login(username, password);
       setLoading(false);
-      notifyError('We could not reach the server (it may be waking up). Please try again in a moment.');
-    }
-  };
-
-  const handlePasskeyLogin = async () => {
-    setPasskeyLoading(true);
-    try {
-      const data = await loginWithPasskey(username.trim() || undefined);
-      setSession(data.token, data.username, data.role, data.status);
-      setUsername(data.username || username);
-      notifySuccess(`Welcome back, ${data.username || username}! Signed in with your passkey.`);
+      setSession(data.token, data.username || username, data.role, data.status);
+      notifySuccess(`Welcome back, ${data.username || username}! You're signed in.`);
       setSuccessOpen(true);
     } catch (err) {
-      const message =
-        err && err.name && err.name.endsWith('Error') && !err.response
-          ? describeWebAuthnError(err)
-          : getApiErrorMessage(err, 'We could not sign you in with a passkey. Please try again.');
-      notifyError(message);
-    } finally {
-      setPasskeyLoading(false);
+      setLoading(false);
+      const msg = err?.message || '';
+      if (msg === 'Failed to fetch' || msg.includes('NetworkError')) {
+        notifyError(
+          'Cannot reach the API. Run docker compose up --build, wait until the api service is healthy, then open http://localhost:3000 (not only the frontend container).'
+        );
+      } else {
+        notifyError(msg || 'Invalid username or password. Please try again.');
+      }
     }
   };
 
@@ -135,15 +104,9 @@ const Login = () => {
           }}
         >
           <Typography variant="h4" sx={{ fontWeight: 800 }}>
-            Factory Work App
+            HR Workforce App
           </Typography>
-          <Typography>Sign in to manage shifts, transport, payslips, incidents, machines, notifications, and factory dashboards.</Typography>
-          <Stack spacing={1}>
-            <Typography sx={{ fontWeight: 600 }}>Why log in?</Typography>
-            <Typography variant="body2">Securely access worker, supervisor, HR, payroll, safety, and manager views.</Typography>
-            <Typography variant="body2">Capture incidents, transport requests, attendance, and machine assignments.</Typography>
-            <Typography variant="body2">Use offline capture when data is down and sync when connection returns.</Typography>
-          </Stack>
+          <Typography>Sign in to manage employees, sites, rotating rosters, transport arrangements, and roster exports.</Typography>
         </Box>
         <CardContent
           sx={{
@@ -165,17 +128,7 @@ const Login = () => {
           )}
           <form onSubmit={handleSubmit}>
             <Stack spacing={2}>
-              <TextField
-                fullWidth
-                label="Username"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                InputProps={{
-                  style: {
-                    fontFamily: 'Poppins, sans-serif',
-                  },
-                }}
-              />
+              <TextField fullWidth label="Username" value={username} onChange={e => setUsername(e.target.value)} />
               <TextField
                 fullWidth
                 label="Password"
@@ -190,40 +143,11 @@ const Login = () => {
                       </IconButton>
                     </InputAdornment>
                   ),
-                  style: {
-                    fontFamily: 'Poppins, sans-serif',
-                  },
                 }}
               />
-              <Button fullWidth variant="contained" color="primary" type="submit" disabled={loading || passkeyLoading} sx={{ paddingY: 1.2 }}>
+              <Button fullWidth variant="contained" color="primary" type="submit" disabled={loading} sx={{ paddingY: 1.2 }}>
                 {loading ? 'Signing in…' : 'Login'}
               </Button>
-              {passkeySupported && (
-                <>
-                  <Divider sx={{ color: 'text.secondary' }}>or</Divider>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    color="primary"
-                    startIcon={<FingerprintIcon />}
-                    onClick={handlePasskeyLogin}
-                    disabled={loading || passkeyLoading}
-                    sx={{
-                      paddingY: 1.2,
-                      '&:hover': {
-                        backgroundColor: 'primary.main',
-                        borderColor: 'primary.main',
-                        color: '#fff',
-                      },
-                      '&:hover .MuiButton-startIcon': {
-                        color: '#fff',
-                      },
-                    }}
-                  >
-                    {passkeyLoading ? 'Waiting for your device…' : 'Sign in with a passkey'}
-                  </Button>
-                </>
-              )}
               <Divider />
               <Stack spacing={1} alignItems="center">
                 <Typography variant="body2">
@@ -232,19 +156,13 @@ const Login = () => {
                     Register
                   </Button>
                 </Typography>
-                <Typography variant="body2">
-                  Forgot your password?{' '}
-                  <Button color="primary" component="a" href="/verify-username" size="small">
-                    Reset Password
-                  </Button>
-                </Typography>
               </Stack>
             </Stack>
           </form>
         </CardContent>
       </Card>
 
-      {(loading || passkeyLoading) && <LoadingOverlay message={passkeyLoading ? 'Verifying your passkey…' : 'Signing you in…'} />}
+      {loading && <LoadingOverlay message="Signing you in…" />}
 
       <Dialog open={successOpen} onClose={handleSuccessContinue} aria-labelledby="login-success-title">
         <DialogTitle id="login-success-title">Login successful</DialogTitle>

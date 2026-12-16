@@ -1,43 +1,98 @@
+# HR platform — same runtime pattern as I3E (WorkSuite / BOP), hr_* container names.
 services:
-  backend:
-    build:
-      context: ./backend
-    ports:
-      - "8080:8080"
-    environment:
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/employee_management
-      - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=password
-      - JWT_SECRET=pfihUuv15EhAO/PftzJehz9KdhiyNzOcnMe1Nq0HwAKaMno+250DMRhzBtC654KjaGrZdoMYfexG1O/dtVxn2A==
 
+  mysql:
+    image: mysql:8
+    container_name: hr_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: hr_dev
+      MYSQL_USER: hr_user
+      MYSQL_PASSWORD: hr_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - hr_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uhr_user -phr_password --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:latest
+    container_name: hr_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  nginx:
+    image: nginx:latest
+    container_name: hr_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./app:/var/www/html
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: hr_app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./app:/var/www/html
+    environment:
+      APP_NAME: HR
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost
+      APP_TIMEZONE: Africa/Johannesburg
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: hr_dev
+      DB_USERNAME: hr_user
+      DB_PASSWORD: hr_password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
     depends_on:
       mysql:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      redis:
+        condition: service_started
 
-  frontend:
+  scheduler:
     build:
-      context: ./frontend
-      args:
-        REACT_APP_API_BASE_URL: ${REACT_APP_API_BASE_URL:-http://localhost:8080}
-    ports:
-      - "3000:80"
-    depends_on:
-      - backend
-
-  mysql:
-    image: mysql:8.0
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: hr_scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./app:/var/www/html
     environment:
-      MYSQL_ROOT_PASSWORD: password
-      MYSQL_DATABASE: employee_management
-    ports:
-      - "3306:3306"
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p'password'"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      APP_ENV: local
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_DATABASE: hr_dev
+      DB_USERNAME: hr_user
+      DB_PASSWORD: hr_password
+      REDIS_HOST: redis
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: >
+      sh -c "while true; do php artisan schedule:run --no-ansi; sleep 60; done"
+
+volumes:
+  hr_mysql_data:

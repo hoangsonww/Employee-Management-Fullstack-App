@@ -13,7 +13,7 @@ COPY src ./src
 COPY public ./public
 
 # Build the application
-ARG REACT_APP_API_BASE_URL=http://localhost:8080
+ARG REACT_APP_API_BASE_URL=/api
 ENV REACT_APP_API_BASE_URL=$REACT_APP_API_BASE_URL
 RUN npm run build
 
